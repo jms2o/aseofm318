@@ -1,6 +1,8 @@
 # En equipo · Aseo y oficina
 
-Aplicación Next.js para organizar turnos de aseo, notas con stickers e insumos de oficina. Cada integrante entra con un PIN; Joel administra al equipo. Las notas con fecha aparecen en el calendario y pueden exportarse a Google o Apple Calendar. Los compañeros pueden valorar turnos completados; solo el destinatario lee los comentarios privados. Joel administra las solicitudes de insumos y los reembolsos de compras con ticket.
+Aplicación Next.js para organizar turnos de aseo, notas con stickers e insumos de oficina. Cada integrante entra con un PIN; Joel administra al equipo. Las notas con fecha aparecen en el calendario y pueden exportarse a Google o Apple Calendar. Los compañeros pueden valorar turnos completados y consultar un ranking semanal (likes menos dislikes del lunes al domingo). Los comentarios siguen privados salvo que el autor permita compartir uno positivo y quien lo recibe elija publicarlo en su perfil; otros integrantes pueden darle un corazón una vez. Joel administra las solicitudes de insumos y los reembolsos de compras con ticket.
+
+Joel puede agregar integrantes con PIN sin asignarles turnos de aseo. Desde Equipo puede activarlos o pausarlos para los próximos sorteos; si ya hay turnos futuros guardados, debe usar Organizar rotación para rebarajar los pendientes.
 
 ## Desarrollo
 

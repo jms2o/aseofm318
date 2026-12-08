@@ -5,6 +5,7 @@ export const taskForDay=(day:number)=>day===2||day===4?'Lavado de baño':'Aseo g
 const weekKey=(date:string)=>{const d=new Date(date+'T12:00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);return dateKey(d)};
 function shuffled<T>(items:T[]){const copy=[...items];for(let i=copy.length-1;i>0;i--){const j=Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]]}return copy}
 export function generate(start:string,people:any[],weeks=4,_legacy=false,history:any[]=[]){
+ people=people.filter(p=>p.rotationActive!==false);
  if(!people.length)return [];
  const end=new Date(start+'T12:00:00');end.setDate(end.getDate()+Math.min(12,Math.max(1,Math.floor(weeks)))*7);
  const records=history.filter(s=>s.date<dateKey(end)).map(s=>({...s}));const output:any[]=[];

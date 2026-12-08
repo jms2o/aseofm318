@@ -1,5 +1,5 @@
 import {env} from '../../../hostinger-db';
-import {timingSafeEqual} from 'node:crypto';
+import {timingSafeEqual,createHmac} from 'node:crypto';
 export const runtime='nodejs';
 function validAdminKey(v:unknown){const expected=process.env.ADMIN_SETUP_KEY||'';if(expected.length<24||typeof v!=='string')return false;const a=Buffer.from(v),b=Buffer.from(expected);return a.length===b.length&&timingSafeEqual(a,b)}
 import {names,colors,generate,ics} from '../../shared';
@@ -31,6 +31,7 @@ function validRequestOrigin(r:Request){
  }catch{return false}
 }
 const clean=(v:any,n=200)=>typeof v==='string'?v.trim().slice(0,n):'';
+const feedbackId=(vote:any)=>createHmac('sha256',process.env.ADMIN_SETUP_KEY||'en-equipo').update(vote.shiftId+':'+vote.from).digest('hex').slice(0,32);
 const pinOK=(p:any)=>typeof p==='string'&&/^\d{6}$/.test(p);
 const hex=(a:ArrayBuffer)=>Array.from(new Uint8Array(a),n=>n.toString(16).padStart(2,'0')).join('');
 async function hash(s:string){return hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))}
@@ -87,22 +88,29 @@ const completed=new Set(d.shifts.filter((shift:any)=>shift.done).map((shift:any)
 const ratings=(d.ratings||[]).filter((vote:any)=>completed.has(vote.shiftId));
 const scores=d.people.map((p:any)=>({member:p.id,likes:ratings.filter((v:any)=>v.to===p.id&&v.value===1).length,dislikes:ratings.filter((v:any)=>v.to===p.id&&v.value===-1).length}));
 const shiftScores=d.shifts.map((shift:any)=>({shiftId:shift.id,likes:ratings.filter((v:any)=>v.shiftId===shift.id&&v.value===1).length,dislikes:ratings.filter((v:any)=>v.shiftId===shift.id&&v.value===-1).length}));
-const feedback=ratings.filter((v:any)=>v.to===me.id&&v.comment).map(({from,to,...privateVote}:any)=>privateVote);
+const feedback=ratings.filter((v:any)=>v.to===me.id&&v.comment).map((v:any)=>({id:feedbackId(v),shiftId:v.shiftId,value:v.value,comment:v.comment,created:v.created,shareable:!!v.shareable,published:!!v.published,hearts:(v.hearts||[]).length}));
 const myVotes=ratings.filter((v:any)=>v.from===me.id).map(({from,to,...mine}:any)=>mine);
-return reply({configured:true,people:d.people.map(({pin,salt,...p}:any)=>({...p,ready:!!pin})),me:me.id,admin,isOwner:row.owner==='office',shifts:d.shifts,notes:d.notes,supplies,scores,shiftScores,feedback,myVotes})}catch(e){console.error(e);return reply({error:'No pudimos cargar la oficina. Reintenta en un momento.'},503)}}
+const profiles=ratings.filter((v:any)=>v.value===1&&v.comment&&v.shareable&&v.published).map((v:any)=>({id:feedbackId(v),member:v.to,shiftId:v.shiftId,comment:v.comment,created:v.created,hearts:(v.hearts||[]).length,hearted:(v.hearts||[]).includes(me.id),canHeart:v.to!==me.id&&v.from!==me.id}));
+return reply({configured:true,people:d.people.map(({pin,salt,...p}:any)=>({...p,ready:!!pin})),me:me.id,admin,isOwner:row.owner==='office',shifts:d.shifts,notes:d.notes,supplies,scores,shiftScores,feedback,myVotes,profiles})}catch(e){console.error(e);return reply({error:'No pudimos cargar la oficina. Reintenta en un momento.'},503)}}
 export async function POST(r:Request){try{
 if(!validRequestOrigin(r))return reply({error:'Origen no válido'},403);
 if(r.headers.get('content-type')?.startsWith('multipart/form-data'))return await uploadReceipt(r);
 const user='office';if(!user)return reply({error:'Entra con tu PIN para usar la oficina.'},401);
 const raw=await r.text();if(raw.length>8000)return reply({error:'Solicitud demasiado grande'},413);const b=JSON.parse(raw);const row=await db().prepare('SELECT * FROM office WHERE id=?').bind('main').first<any>();
-if(b.action==='setup'){if(!validAdminKey(b.adminKey))return reply({error:'Introduce la clave de instalación configurada en Hostinger.'},403);if(row)return reply({error:'La oficina ya fue configurada.'},409);if(!pinOK(b.pin))return reply({error:'Elige un PIN de seis dígitos.'},400);if(!/^\d{4}-\d{2}-\d{2}$/.test(b.start)||isNaN(Date.parse(b.start)))return reply({error:'Fecha inválida.'},400);const salt=crypto.randomUUID();const people=names.map((name,i)=>({id:i===0?'joel':crypto.randomUUID(),name,color:colors[i],pin:null as string|null,salt:null as string|null}));people[0].salt=salt;people[0].pin=await ph(b.pin,salt);const data={people,shifts:b.generate?generate(clean(b.start,10),people,4,b.mode==='weekly'):[],notes:[],supplies:[],ratings:[]};await db().prepare('INSERT INTO office VALUES(?,?,?,0)').bind('main',user,JSON.stringify(data)).run();return login(user,'joel')}
+if(b.action==='setup'){if(!validAdminKey(b.adminKey))return reply({error:'Introduce la clave de instalación configurada en Hostinger.'},403);if(row)return reply({error:'La oficina ya fue configurada.'},409);if(!pinOK(b.pin))return reply({error:'Elige un PIN de seis dígitos.'},400);if(!/^\d{4}-\d{2}-\d{2}$/.test(b.start)||isNaN(Date.parse(b.start)))return reply({error:'Fecha inválida.'},400);const salt=crypto.randomUUID();const people=names.map((name,i)=>({id:i===0?'joel':crypto.randomUUID(),name,color:colors[i],pin:null as string|null,salt:null as string|null,rotationActive:true}));people[0].salt=salt;people[0].pin=await ph(b.pin,salt);const data={people,shifts:b.generate?generate(clean(b.start,10),people,4,b.mode==='weekly'):[],notes:[],supplies:[],ratings:[]};await db().prepare('INSERT INTO office VALUES(?,?,?,0)').bind('main',user,JSON.stringify(data)).run();return login(user,'joel')}
 if(!row)return reply({error:'Activa la oficina primero.'},400);const d=JSON.parse(row.data);
 if(b.action==='login'){const k=await hash(user+':'+b.member);const a=await db().prepare('SELECT * FROM attempts WHERE id=?').bind(k).first<any>();if(a&&a.count>=5&&a.until>Date.now())return reply({error:'Demasiados intentos. Espera 10 minutos.'},429);await db().prepare('INSERT INTO attempts VALUES(?,1,?) ON DUPLICATE KEY UPDATE count=CASE WHEN attempts.until<? THEN 1 ELSE attempts.count+1 END,`until`=CASE WHEN attempts.until<? THEN VALUES(`until`) ELSE attempts.until END').bind(k,Date.now()+600000,Date.now(),Date.now()).run();const m=d.people.find((p:any)=>p.id===b.member);if(!m?.pin||!pinOK(b.pin)||await ph(b.pin,m.salt)!==m.pin)return reply({error:'PIN incorrecto o aún sin asignar.'},403);await db().prepare('DELETE FROM attempts WHERE id=?').bind(k).run();return login(user,m.id)}
 const session=await getSession(r);const me=d.people.find((p:any)=>p.id===session?.member);const admin=me?.id==='joel'&&row.owner===user;
 if(b.action==='logout'){if(session)await db().prepare('DELETE FROM sessions WHERE id=?').bind(session.id).run();return reply({ok:true},200,{'Set-Cookie':'office_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'})}
 if(b.action==='recover'){if(!validAdminKey(b.adminKey))return reply({error:'La clave de recuperación no es válida.'},403);if(row.owner!==user)return reply({error:'Solo el creador puede recuperar el PIN.'},403)}else if(!me)return reply({error:'Entra con tu PIN.'},401);
-if(['member','pin','shift','rotate','deleteShift','editSupply','toggleSupply','deleteSupply','reimburse'].includes(b.action)&&!admin)return reply({error:'Solo Joel puede realizar este cambio.'},403);
-if(['member','pin','recover'].includes(b.action)){if(!pinOK(b.pin))return reply({error:'Usa un PIN de seis dígitos.'},400);let m=b.action==='member'?null:d.people.find((p:any)=>p.id===(b.action==='recover'?'joel':b.member));if(b.action==='member'){if(!clean(b.name,40))return reply({error:'Escribe un nombre.'},400);m={id:crypto.randomUUID(),name:clean(b.name,40),color:colors[d.people.length%6]};d.people.push(m)}if(!m)return reply({error:'Integrante no encontrado.'},404);m.salt=crypto.randomUUID();m.pin=await ph(b.pin,m.salt);await db().prepare('DELETE FROM sessions WHERE member=?').bind(m.id).run()}
+if(['member','pin','rotationMember','shift','rotate','deleteShift','editSupply','toggleSupply','deleteSupply','reimburse'].includes(b.action)&&!admin)return reply({error:'Solo Joel puede realizar este cambio.'},403);
+if(['member','pin','recover'].includes(b.action)){if(!pinOK(b.pin))return reply({error:'Usa un PIN de seis dígitos.'},400);let m=b.action==='member'?null:d.people.find((p:any)=>p.id===(b.action==='recover'?'joel':b.member));if(b.action==='member'){if(!clean(b.name,40))return reply({error:'Escribe un nombre.'},400);m={id:crypto.randomUUID(),name:clean(b.name,40),color:colors[d.people.length%6],rotationActive:b.rotationActive===true};d.people.push(m)}if(!m)return reply({error:'Integrante no encontrado.'},404);m.salt=crypto.randomUUID();m.pin=await ph(b.pin,m.salt);await db().prepare('DELETE FROM sessions WHERE member=?').bind(m.id).run()}
+else if(b.action==='rotationMember'){
+ const member=d.people.find((p:any)=>p.id===b.id);
+ if(!member||typeof b.active!=='boolean')return reply({error:'Integrante o estado no válido.'},400);
+ if(!b.active&&d.people.filter((p:any)=>p.id!==member.id&&p.rotationActive!==false).length===0)return reply({error:'Debe quedar al menos una persona en la rotación.'},400);
+ member.rotationActive=b.active;
+}
 else if(b.action==='rotate'){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(b.start)||isNaN(Date.parse(b.start)))return reply({error:'Fecha inválida.'},400);
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Tijuana',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -121,8 +129,23 @@ else if(b.action==='rate'){
  if(shift.member===me.id)return reply({error:'No puedes evaluar tu propio turno.'},403);
  if(b.value!==1&&b.value!==-1)return reply({error:'Elige like o dislike.'},400);
  const old=(d.ratings||[]).find((v:any)=>v.shiftId===shift.id&&v.from===me.id);
- if(old)Object.assign(old,{value:b.value,comment:clean(b.comment,300),created:Date.now()});
- else(d.ratings??=[]).push({shiftId:shift.id,from:me.id,to:shift.member,value:b.value,comment:clean(b.comment,300),created:Date.now()});
+ const comment=clean(b.comment,300),shareable=b.shareable===true&&b.value===1&&!!comment;
+ if(old){if(old.value!==b.value||old.comment!==comment||!!old.shareable!==shareable)Object.assign(old,{published:false,hearts:[]});Object.assign(old,{value:b.value,comment,shareable,created:Date.now()})}
+ else(d.ratings??=[]).push({shiftId:shift.id,from:me.id,to:shift.member,value:b.value,comment,shareable,created:Date.now(),published:false,hearts:[]});
+}
+else if(b.action==='publishFeedback'){
+ if(typeof b.public!=='boolean')return reply({error:'Visibilidad no válida.'},400);
+ const vote=(d.ratings||[]).find((v:any)=>feedbackId(v)===b.id&&v.to===me.id);
+ if(!vote||!d.shifts.some((s:any)=>s.id===vote.shiftId&&s.done))return reply({error:'Comentario no encontrado.'},404);
+ if(b.public&&(!vote.comment||vote.value!==1||!vote.shareable))return reply({error:'Solo puedes publicar comentarios positivos autorizados por quien los escribió.'},400);
+ vote.published=!!b.public;
+}
+else if(b.action==='heartFeedback'){
+ const vote=(d.ratings||[]).find((v:any)=>feedbackId(v)===b.id&&v.published&&v.shareable&&v.value===1&&v.comment);
+ if(!vote||!d.shifts.some((s:any)=>s.id===vote.shiftId&&s.done))return reply({error:'Comentario público no encontrado.'},404);
+ if(vote.to===me.id||vote.from===me.id)return reply({error:'Solo otros compañeros pueden dar corazón a este comentario.'},403);
+ if(typeof b.hearted!=='boolean')return reply({error:'Reacción no válida.'},400);
+ const hearts=new Set<string>(vote.hearts||[]);if(b.hearted)hearts.add(me.id);else hearts.delete(me.id);vote.hearts=[...hearts];
 }
 else if(b.action==='note'){
  const body=clean(b.body,400),date=clean(b.date,10);
