@@ -5,6 +5,7 @@ class Statement{
  constructor(private sql:string,private values:any[]=[]){ }
  bind(...values:any[]){return new Statement(this.sql,values)}
  async first<T=any>():Promise<T|null>{const [rows]=await connection().execute<RowDataPacket[]>(this.sql,this.values);return (rows[0] as T)||null}
+ async all<T=any>():Promise<T[]>{const [rows]=await connection().execute<RowDataPacket[]>(this.sql,this.values);return rows as T[]}
  async run(){const [result]=await connection().execute<ResultSetHeader>(this.sql,this.values);return {meta:{changes:result.affectedRows}}}
 }
 export const env={DB:{prepare:(sql:string)=>new Statement(sql)}};

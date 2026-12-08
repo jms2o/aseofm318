@@ -28,6 +28,9 @@ El ZIP incluye el código, no los registros actuales de Sites: debes configurar 
 
 - En esta versión los compañeros entran directamente por PIN; no necesitan ChatGPT. La página inicial muestra los nombres del equipo, pero calendario, notas e insumos guardados requieren PIN.
 - Las notas pueden quedar sin fecha en el tablero o llevar una fecha para aparecer con su sticker en el calendario. Abre un día para agregar una nota o edita una nota existente para asignarle fecha. Las notas fechadas se incluyen al exportar todo el mes; cada nota también se puede guardar como evento de día completo en Google o Apple Calendar.
+- En Puntuaciones, cada persona puede dar un like o dislike a un turno ya completado de otro compañero y dejarle un comentario. La persona evaluada ve sus comentarios privados; los demás solo ven totales. Cada evaluador tiene un voto por turno y puede cambiarlo.
+- Todos pueden solicitar insumos. Solo Joel edita, marca como comprado o elimina solicitudes ya publicadas. Quien paga una compra puede subir una imagen del ticket y su importe; solo esa persona y Joel pueden abrirla. Joel marca después el reembolso como pagado. La app guarda imágenes JPG, PNG y WebP de hasta 4 MB tras compresión.
+- La tabla `receipts` se crea automáticamente la primera vez que se usa la aplicación actualizada; el usuario MySQL necesita permiso para crear tablas. Para una instalación nueva ya se incluye en `schema.sql`. No vuelvas a importar `schema.sql` en una base existente.
 - Calendario → Organizar rotación permite rebarajar pendientes, conservando completados y fechas pasadas.
 - Google abre un formulario de evento para confirmar Guardar. Apple descarga un archivo .ics para importar. Las copias exportadas no se sincronizan automáticamente.
 - Haz copias de seguridad periódicas de la base de datos. No elimines tablas al actualizar el código. Reutiliza las variables configuradas.
